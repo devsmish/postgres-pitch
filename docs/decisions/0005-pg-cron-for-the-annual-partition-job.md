@@ -1,7 +1,7 @@
 # ADR 0005: pg_cron schedules the annual partition job, and the work itself is a SQL function
 
-**Status:** Proposed. It becomes Accepted when part B of "Spike results" (the
-run on the real cluster) is filled in.
+**Status:** Accepted on 2026-11-27, after part B of "Spike results" (the run on
+the real cluster) passed.
 **Date:** 2026-11-24
 
 ## Context
@@ -82,9 +82,8 @@ What the mechanism has to do:
 
 ### Part A: reproduced outside the cluster
 
-Setup: Ubuntu 24.04, PostgreSQL 16.15, **pg_cron 1.6.2** (the image gets the
-version of the PostgreSQL apt repository, so this is re-checked in part B),
-Sqitch 1.4.1. No Docker and no Patroni: a primary and a streaming replica
+Setup: Ubuntu 24.04, PostgreSQL 16.15, **pg_cron 1.6.2** (the image of the
+cluster has the extension in version 1.6, see part B), Sqitch 1.4.1. No Docker and no Patroni: a primary and a streaming replica
 (`pg_basebackup -R`) set up by hand, with the pg_cron settings of decision 3.
 
 | Scenario | Result |
@@ -101,19 +100,19 @@ Sqitch 1.4.1. No Docker and no Patroni: a primary and a streaming replica
 | `cron.database_name` names a database that does not exist yet (the situation at the first start of a new cluster, before `post_bootstrap.sh` creates `postgres_pitch`) | The server starts normally. The pg_cron launcher logs `FATAL: database "..." does not exist` about once a second and retries. When the database exists and has the extension, jobs run without a restart (2 runs within 14 s) |
 | `CREATE DATABASE x TEMPLATE <the pg_cron database>` | Fails: `source database is being accessed by other users` (the pg_cron worker keeps a session there) |
 
-### Part B: on the real cluster (to be filled in)
+### Part B: on the real cluster (2026-11-27)
 
-Rebuild the image and recreate the cluster (the parameters of decision 3 reach a
-cluster only when it is bootstrapped; see
-`../runbooks/partition-maintenance.md`), then run the three commands below.
-Paste the result rows here.
+Windows with Docker Desktop, the cluster recreated with `make reset` and
+`make up` (the parameters of decision 3 reach a cluster only when it is
+bootstrapped; see `../runbooks/partition-maintenance.md`).
 
 | Check | Result |
 |---|---|
-| `make up` builds the image with `postgresql-16-cron` from the apt repository of the official `postgres:16-bookworm` image, and the three nodes start | _pending_ |
-| `make migrate`, then `make partitions-test` (parts 5 and 6: the rule, the function, pg_cron preloaded on all three nodes, the job registered, a probe job fires) | _pending_ |
-| `make migrate-test`, part 4: a probe job scheduled before a real `patronictl switchover` keeps running on the new primary | _pending_ |
-| Version of pg_cron installed in the image | _pending_ |
+| `make up` builds the image with `postgresql-16-cron` from the apt repository of the official `postgres:16-bookworm` image, and the three nodes start | Built in 52.5 s, the apt step with the package took 16.7 s. The stack was healthy 46 s after `make up` (leader postgresql2, synchronous standby postgresql1) |
+| `make migrate`, `make migrate-verify`, then `make partitions-test` | All 10 changes deployed, including `partition_job`, and verified. `partitions-test`: all checks passed: 157 partitions per table, the rule and the empty default partitions, the function (part 5); pg_cron preloaded and serving `postgres_pitch` on all three nodes, the job registered, its command runs, the probe job fired twice (part 6) |
+| `make migrate-test`, part 4: a probe job scheduled before a real `patronictl switchover` keeps running on the new primary | All checks passed. After the switchover postgresql2 to postgresql1 (the alias reached the new primary after 10 s) the probe job ran 4 times on the new primary, with no change or restart |
+| `make access-test` and `make failover-test` (criteria of #30) | Both passed. In `failover-test` the new leader was visible after 29 s and the write endpoint was back after 34 s |
+| Version of pg_cron in the image | `pg_extension.extversion` = 1.6 |
 
 ## Consequences
 
@@ -141,8 +140,8 @@ Paste the result rows here.
 
 ## Not verified
 
-- The image build: the package name and availability on Debian bookworm, and
-  the pg_cron version it brings.
 - pg_cron in its default mode (libpq); only background workers were tried.
 - The behavior of pg_cron for a run that falls into a failover window.
-- Everything about the real cluster: part B.
+- The job after the primary was killed, on the real cluster: there only a
+  planned switchover was checked. Promoting a replica after the primary was
+  stopped was tried outside the cluster (part A).
