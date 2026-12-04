@@ -52,6 +52,7 @@ That script is kept, frozen, as the reference for this comparison; do not edit i
 | `yearly_partitions` | a yearly partition of `matches` and `match_events` for every year from 1872 to 2027 (the baseline has 2024-2026 plus the default one). Why this range: [DATA_SOURCES.md](../../DATA_SOURCES.md) |
 | `create_year_partitions` | the function `create_year_partitions(from_year, to_year)`: creates the missing yearly partitions, returns how many tables it created, safe to run again |
 | `partition_job` | the pg_cron job `ensure-year-partitions` (31 December, 20:00 UTC). It does something only in the database pg_cron serves, and prints a notice everywhere else |
+| `natural_keys` | unique keys for loading with `INSERT ... ON CONFLICT`: `clubs (country_id, name)`, `competitions (country_id, type, name)` (NULLs count as equal, so an international competition cannot be duplicated), `matches (season_id, home_club_id, away_club_id, match_date)` (also on every partition, and on partitions created later) |
 
 The partition job and its runbook: [ADR 0005](../../docs/decisions/0005-pg-cron-for-the-annual-partition-job.md),
 [partition-maintenance.md](../../docs/runbooks/partition-maintenance.md).
@@ -135,7 +136,8 @@ make -C .. migrate-verify      # confirms the objects are really there
 
 - `bash tests/migrate_test.sh`: the baseline equals `001`, revert and redeploy,
   the later changes deploy, verify and revert back to exactly `001`,
-  `make migrate` is a no-op the second time, default privileges, and the same
+  `make migrate` is a no-op the second time, default privileges, the natural keys
+  (duplicates are rejected, an upsert works), and the same
   after a switchover, where also a pg_cron probe job must keep running on the
   new primary.
 - `bash tests/partitions_test.sh` (`make partitions-test`): the yearly partitions
