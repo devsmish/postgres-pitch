@@ -12,3 +12,4 @@ indexes [players_and_careers matches_and_events] 2026-10-25T17:57:00Z devsmish <
 yearly_partitions [matches_and_events] 2026-11-12T09:00:00Z devsmish <devsmish@users.noreply.github.com> # Yearly partitions of matches and match_events for 1872-2027
 create_year_partitions [yearly_partitions] 2026-11-17T09:00:00Z devsmish <devsmish@users.noreply.github.com> # Function to create the missing yearly partitions
 partition_job [create_year_partitions] 2026-11-27T11:09:00Z devsmish <devsmish@users.noreply.github.com> # Annual pg_cron job that creates the partitions for the coming years
+natural_keys [clubs_competitions_seasons matches_and_events] 2026-12-04T10:00:00Z devsmish <devsmish@users.noreply.github.com> # Unique natural keys on clubs, competitions and matches for loading with ON CONFLICT

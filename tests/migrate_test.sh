@@ -9,13 +9,15 @@
 #      changes (up to and including `indexes`). The schemas must be identical
 #      (pg_dump --schema-only). Then `sqitch revert` must leave nothing behind
 #      and a fresh deploy must give the same schema again. Then the changes
-#      after the baseline (yearly_partitions) are deployed and verified, and
+#      after the baseline (yearly_partitions and the later ones) are deployed and verified, and
 #      reverting them must restore the baseline schema exactly.
 #   2. `make migrate` on the real database, through the session-mode alias:
 #      the first run deploys, the second is a no-op, `verify` and `status` pass.
 #   3. Default privileges on what the changes created: etl_writer can INSERT and
 #      UPDATE but not DELETE, analytics_readonly can SELECT, the Sqitch registry
-#      is not visible to either.
+#      is not visible to either. The natural keys (change natural_keys) reject a
+#      duplicate club, competition and match, also in a partition created later,
+#      and let an upsert update a match (all of it rolled back).
 #   4. The same after a real `patronictl switchover`: `deploy` still reaches the
 #      new primary and is a no-op, with unchanged settings. A probe job
 #      scheduled in pg_cron before the switchover keeps running on the new
@@ -276,7 +278,7 @@ else
   fi
 
   OUT=$(sq_direct "$LEADER" deploy "db:pg:${SCRATCH_SQITCH}"); rc=$?
-  if [ $rc -eq 0 ]; then pass "the changes after the baseline deploy on top of it (yearly_partitions, create_year_partitions, partition_job)"; else fail "deploy of the later changes failed: $(echo "$OUT" | tail -n 2 | tr '\n' ' ')"; fi
+  if [ $rc -eq 0 ]; then pass "the changes after the baseline deploy on top of it (yearly_partitions, create_year_partitions, partition_job, natural_keys)"; else fail "deploy of the later changes failed: $(echo "$OUT" | tail -n 2 | tr '\n' ' ')"; fi
 
   OUT=$(sq_direct "$LEADER" verify "db:pg:${SCRATCH_SQITCH}"); rc=$?
   if [ $rc -eq 0 ]; then pass "sqitch verify passes for every change, the later ones included"; else fail "sqitch verify failed after the later changes: $(echo "$OUT" | tail -n 3 | tr '\n' ' ')"; fi
@@ -339,6 +341,121 @@ if [ "$OUT" = "$EXPECTED" ]; then
   pass "etl_writer: INSERT/UPDATE yes, DELETE no (also on a partition, and USAGE on the sequence); analytics_readonly: SELECT only (also on the materialized view); neither sees the Sqitch registry"
 else
   fail "unexpected privileges: got '${OUT}', expected '${EXPECTED}' (etl INSERT,UPDATE,DELETE,partition INSERT,sequence USAGE, analytics SELECT,INSERT,matview SELECT, registry etl,analytics)"
+fi
+
+# the natural keys of the change natural_keys: duplicates are rejected and an
+# upsert works, also on the partitioned matches (inside a transaction that is
+# rolled back; explicit ids, so no sequence moves)
+KEYS_SQL=$(cat <<'EOF'
+BEGIN;
+SET LOCAL client_min_messages = warning;
+INSERT INTO countries (id, name, iso_code) VALUES
+  (2000000000, 'zz keys test', 'ZZK'),
+  (2000000001, 'zz keys test 2', 'ZZL');
+INSERT INTO competitions (id, name, type, country_id) VALUES
+  (2000000000, 'zz keys test', 'league', 2000000000),
+  (2000000001, 'zz keys test intl', 'international', NULL);
+INSERT INTO seasons (id, competition_id, year_start, year_end) VALUES (2000000000, 2000000000, 2000, 2001);
+INSERT INTO clubs (id, name, country_id) VALUES
+  (2000000001, 'zz home', 2000000000),
+  (2000000002, 'zz away', 2000000000);
+INSERT INTO matches (id, season_id, home_club_id, away_club_id, match_date) VALUES
+  (2000000001, 2000000000, 2000000001, 2000000002, '2000-08-01 15:00:00+00');
+CREATE TEMP TABLE keys_result (n SERIAL, note TEXT) ON COMMIT DROP;
+DO $$
+DECLARE
+  far INTEGER;
+  far_date TIMESTAMPTZ;
+BEGIN
+  BEGIN
+    INSERT INTO clubs (id, name, country_id) VALUES (2000000003, 'zz home', 2000000000);
+    INSERT INTO keys_result (note) VALUES ('club_dup:allowed');
+  EXCEPTION WHEN unique_violation THEN
+    INSERT INTO keys_result (note) VALUES ('club_dup:rejected');
+  END;
+
+  BEGIN
+    INSERT INTO clubs (id, name, country_id) VALUES (2000000004, 'zz home', 2000000001);
+    INSERT INTO keys_result (note) VALUES ('club_other_country:allowed');
+  EXCEPTION WHEN unique_violation THEN
+    INSERT INTO keys_result (note) VALUES ('club_other_country:rejected');
+  END;
+
+  BEGIN
+    INSERT INTO competitions (id, name, type, country_id) VALUES (2000000002, 'zz keys test', 'league', 2000000000);
+    INSERT INTO keys_result (note) VALUES ('competition_dup:allowed');
+  EXCEPTION WHEN unique_violation THEN
+    INSERT INTO keys_result (note) VALUES ('competition_dup:rejected');
+  END;
+
+  BEGIN
+    INSERT INTO competitions (id, name, type, country_id) VALUES (2000000003, 'zz keys test intl', 'international', NULL);
+    INSERT INTO keys_result (note) VALUES ('international_dup:allowed');
+  EXCEPTION WHEN unique_violation THEN
+    INSERT INTO keys_result (note) VALUES ('international_dup:rejected');
+  END;
+
+  BEGIN
+    INSERT INTO matches (id, season_id, home_club_id, away_club_id, match_date)
+    VALUES (2000000002, 2000000000, 2000000001, 2000000002, '2000-08-01 15:00:00+00');
+    INSERT INTO keys_result (note) VALUES ('match_dup:allowed');
+  EXCEPTION WHEN unique_violation THEN
+    INSERT INTO keys_result (note) VALUES ('match_dup:rejected');
+  END;
+
+  BEGIN
+    INSERT INTO matches (id, season_id, home_club_id, away_club_id, match_date)
+    VALUES (2000000003, 2000000000, 2000000001, 2000000002, '2000-12-01 15:00:00+00');
+    INSERT INTO keys_result (note) VALUES ('match_other_date:allowed');
+  EXCEPTION WHEN unique_violation THEN
+    INSERT INTO keys_result (note) VALUES ('match_other_date:rejected');
+  END;
+
+  BEGIN
+    INSERT INTO matches (id, season_id, home_club_id, away_club_id, match_date)
+    VALUES (2000000004, 2000000000, 2000000002, 2000000001, '2000-08-01 15:00:00+00');
+    INSERT INTO keys_result (note) VALUES ('match_reverse:allowed');
+  EXCEPTION WHEN unique_violation THEN
+    INSERT INTO keys_result (note) VALUES ('match_reverse:rejected');
+  END;
+
+  -- a partition created now has to enforce the key as well
+  SELECT min(g) INTO far
+  FROM generate_series(
+    extract(YEAR FROM now() AT TIME ZONE 'UTC')::INTEGER + 3,
+    extract(YEAR FROM now() AT TIME ZONE 'UTC')::INTEGER + 10
+  ) AS g
+  WHERE to_regclass(format('public.matches_%s', g)) IS NULL AND to_regclass(format('public.match_events_%s', g)) IS NULL;
+  PERFORM create_year_partitions(far, far);
+  far_date := (far || '-06-01 12:00:00+00')::TIMESTAMPTZ;
+  INSERT INTO matches (id, season_id, home_club_id, away_club_id, match_date)
+  VALUES (2000000005, 2000000000, 2000000001, 2000000002, far_date);
+  BEGIN
+    INSERT INTO matches (id, season_id, home_club_id, away_club_id, match_date)
+    VALUES (2000000006, 2000000000, 2000000001, 2000000002, far_date);
+    INSERT INTO keys_result (note) VALUES ('new_partition_dup:allowed');
+  EXCEPTION WHEN unique_violation THEN
+    INSERT INTO keys_result (note) VALUES ('new_partition_dup:rejected');
+  END;
+END
+$$;
+INSERT INTO matches (id, season_id, home_club_id, away_club_id, match_date, status, home_score, away_score)
+VALUES (2000000007, 2000000000, 2000000001, 2000000002, '2000-08-01 15:00:00+00', 'finished', 2, 1)
+ON CONFLICT (season_id, home_club_id, away_club_id, match_date)
+DO UPDATE SET status = excluded.status, home_score = excluded.home_score, away_score = excluded.away_score;
+INSERT INTO keys_result (note)
+SELECT 'upsert:' || status || '_' || home_score || '-' || away_score || '_' || (SELECT count(*) FROM matches WHERE season_id = 2000000000 AND match_date = '2000-08-01 15:00:00+00' AND home_club_id = 2000000001) || 'row'
+FROM matches WHERE id = 2000000001;
+SELECT string_agg(note, ' ' ORDER BY n) FROM keys_result;
+ROLLBACK;
+EOF
+)
+OUT=$(run_sql "$WRITE_PORT" "$POSTGRES_USER" "$POSTGRES_PASSWORD" "$KEYS_SQL"); rc=$?
+EXPECTED_KEYS="club_dup:rejected club_other_country:allowed competition_dup:rejected international_dup:rejected match_dup:rejected match_other_date:allowed match_reverse:allowed new_partition_dup:rejected upsert:finished_2-1_1row"
+if [ $rc -eq 0 ] && [ "$OUT" = "$EXPECTED_KEYS" ]; then
+  pass "the natural keys reject a duplicate club, competition (also an international one) and match, also in a new partition; an upsert updates the match (rolled back)"
+else
+  fail "unexpected result of the natural keys check (rc=$rc): got '$(echo "$OUT" | head -n 3 | tr '\n' ' ')', expected '${EXPECTED_KEYS}'"
 fi
 
 # 4. the same after a switchover
