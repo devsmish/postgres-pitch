@@ -170,9 +170,46 @@ Measured on the snapshot below.
   lineups or club metadata.
 - `football.json`: some competitions are played within one calendar year
   (`2019`, `2025`, ...), so `year_start` equals `year_end` for them.
-- Football.TXT: lines carry no year; it comes from the season header. The layout
-  changed over time: older files put the score between the team names
-  (`Team  2-2 (2-2)  Team`), newer ones write `Team v Team 4-2 (1-0)`.
+- Football.TXT: the files have CRLF line endings. Dates often carry no year; it
+  is the one closest to the previous date, and for the first date it comes from
+  the title. (`football.json` gets it wrong for 419 matches, for example the
+  2019-20 matches after the break are dated a year early.)
+- Football.TXT: the layout changed over time: older files put the result between
+  the team names (`Team  2-2 (2-2)  Team`), newer ones write
+  `Team v Team 4-2 (1-0)`. A time stands before the first match of its group
+  only and holds for the lines below it, up to the next date.
+- Football.TXT: the first score of a result is not always the full-time one.
+  With `a.e.t.` it is the score after extra time and with `pen.` the shoot-out;
+  the brackets then hold (full time, half time): `3-2 a.e.t. (1-1, 1-0)`,
+  `4-5 pen. 3-3 a.e.t. (2-2, 0-1)`, `10-9 pen. (1-1, 0-1)`. One number in the
+  brackets after `a.e.t.` or `pen.` is the full time, otherwise the half time.
+  The files of `deutschland/openliga` write `1-1 aet (1-1, 0-1), 4-5 pen` for the
+  same thing.
+- Football.TXT: notes in brackets after a match are `[cancelled]`, `[postponed]`,
+  `[abandoned]` and `[awarded]` (the last has a score); `-` instead of a result
+  means none. Walkovers (`A w/o B`) occur only in the `rsssf` files, which are
+  not loaded.
+- Football.TXT: the files of `deutschland/openliga` add the stadium and the
+  attendance to a match (`@ Allianz Arena, München,  Att: 6000`).
+- Football.TXT: in the files of `deutschland/openliga` and of the current seasons
+  the goals follow the match lines (`0-3  P. Schick 54'`, `(Name 27', 42')`):
+  3,093 lines in the selected files. The parser does not read them; they are a
+  possible source of goals for the German leagues.
+- Football.TXT: `england/2025-26/4-league2.txt` and `5-nationalleague.txt` hold 12
+  lines twice each (552 matches are declared, 564 lines are there).
+- Football.TXT: a club has more than one spelling. The names of the top leagues
+  change in 2020-21 and again in 2025-26 (England 2024-25 to 2025-26: 1 name of
+  20 is the same, `Arsenal FC` becomes `Arsenal`). Lower-casing, removing
+  accents and the words `FC`, `AFC`, `CF`, `SC`, `Real`, `Club`, `1.` and years
+  joins them again: in the first and second division of England, Germany,
+  Spain and Italy no season then shares fewer than 60% of its names with the
+  previous one (except Serie B 2018-19), and no two names of one season are
+  joined.
+- Football.TXT is newer than `football.json` in places: 30 matches (the last round
+  of 2024-25 in Spain and Italy, and one round of England 2026-27) have a result
+  in the TXT file and none in the JSON file. Where both have a value they agree,
+  with one exception: a kick-off time (Mainz v Hamburg, 2026-02-20: the TXT says
+  20:40, the JSON 20:30).
 - `international_results`: goal scorers are names with a minute, without ids, so
   they have to be matched to `players`.
 
@@ -192,6 +229,10 @@ Shallow clones of the default branches, 2026-11-11.
 | openfootball/worldcup.json | `516d3825c3` | 2026-08-11 |
 | martj42/international_results | `b0948cb558` | 2026-10-31 |
 | dcaribou/transfermarkt-datasets | `e44f186d6f` | 2026-09-05 |
+
+The checks of the parser (issue #27: 487 files, 159,455 matches) were made on
+`openfootball/england` at `c889666310` (2026-12-01, newer than the row above) and
+on the other repositories at the commits above.
 
 The licenses of these ten repositories were read from their `LICENSE` files
 (CC0 1.0 Universal). Not cloned, so without a commit: for `jfjelstul/worldcup`
