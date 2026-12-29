@@ -66,13 +66,19 @@ Created once, at cluster bootstrap, by
 | Role | Grants | Connects via |
 |---|---|---|
 | `analytics_readonly` | `SELECT` on all tables in `public` | read-only endpoint (`:5001`) |
-| `etl_writer` | `INSERT`, `UPDATE` on all tables in `public`, `USAGE` on sequences | write endpoint (`:5000`) |
+| `etl_writer` | `SELECT`, `INSERT`, `UPDATE` on all tables in `public`, `USAGE` on sequences | write endpoint (`:5000`) |
 | `pgbouncer_auth` | `EXECUTE` on `public.user_lookup()` only — no data access | used by PgBouncer itself |
 
 Grants are applied with `ALTER DEFAULT PRIVILEGES`, not just `GRANT ...
 ON ALL TABLES`, because the bootstrap runs *before* the schema is
 applied (`make migrate`). Default privileges make every table created
 afterwards by the admin role pick up the right access automatically.
+
+`etl_writer` needs `SELECT` because loading data twice must not duplicate
+it: `INSERT ... ON CONFLICT` with a conflict target, `RETURNING` and
+`UPDATE ... WHERE` all read the table. It has no `DELETE`, `TRUNCATE` or
+DDL.
+
 `etl_writer` also needs sequence privileges: an `INSERT` into a table
 with a `SERIAL` column fails with `permission denied for sequence`
 without them.
