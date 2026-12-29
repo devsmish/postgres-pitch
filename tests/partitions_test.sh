@@ -243,6 +243,7 @@ fi
 echo ""
 echo "--- 4. privileges on the new partitions ---"
 PRIV_SQL="SELECT
+  has_table_privilege('etl_writer', 'public.matches_1872', 'SELECT') || ',' ||
   has_table_privilege('etl_writer', 'public.matches_1872', 'INSERT') || ',' ||
   has_table_privilege('etl_writer', 'public.match_events_2027', 'UPDATE') || ',' ||
   has_table_privilege('etl_writer', 'public.matches_1872', 'DELETE') || ',' ||
@@ -250,11 +251,11 @@ PRIV_SQL="SELECT
   has_table_privilege('analytics_readonly', 'public.match_events_2027', 'SELECT') || ',' ||
   has_table_privilege('analytics_readonly', 'public.matches_1872', 'INSERT')"
 OUT=$(run_sql "$PRIV_SQL"); rc=$?
-EXPECTED="true,true,false,true,true,false"
+EXPECTED="true,true,true,false,true,true,false"
 if [ $rc -eq 0 ] && [ "$OUT" = "$EXPECTED" ]; then
-  pass "etl_writer: INSERT/UPDATE yes, DELETE no; analytics_readonly: SELECT only (on partitions from the new change)"
+  pass "etl_writer: SELECT/INSERT/UPDATE yes, DELETE no; analytics_readonly: SELECT only (on partitions from the new change)"
 else
-  fail "unexpected privileges: got '${OUT}', expected '${EXPECTED}' (etl INSERT, etl UPDATE, etl DELETE, analytics SELECT x2, analytics INSERT)"
+  fail "unexpected privileges: got '${OUT}', expected '${EXPECTED}' (etl SELECT, etl INSERT, etl UPDATE, etl DELETE, analytics SELECT x2, analytics INSERT)"
 fi
 
 # 5. the rule, the default partitions and the function

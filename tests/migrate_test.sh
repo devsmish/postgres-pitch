@@ -13,9 +13,9 @@
 #      reverting them must restore the baseline schema exactly.
 #   2. `make migrate` on the real database, through the session-mode alias:
 #      the first run deploys, the second is a no-op, `verify` and `status` pass.
-#   3. Default privileges on what the changes created: etl_writer can INSERT and
-#      UPDATE but not DELETE, analytics_readonly can SELECT, the Sqitch registry
-#      is not visible to either. The natural keys (change natural_keys) reject a
+#   3. Default privileges on what the changes created: etl_writer can SELECT,
+#      INSERT and UPDATE but not DELETE, TRUNCATE or create, analytics_readonly
+#      can SELECT, the Sqitch registry is not visible to either. The natural keys (change natural_keys) reject a
 #      duplicate club, competition and match, also in a partition created later,
 #      and let an upsert update a match (all of it rolled back).
 #   4. The same after a real `patronictl switchover`: `deploy` still reaches the
@@ -325,9 +325,13 @@ if [ $rc -eq 0 ]; then pass "sqitch status works"; else fail "sqitch status fail
 echo ""
 echo "--- 3. default privileges on what the changes created ---"
 PRIV_SQL="SELECT
+  has_table_privilege('etl_writer', 'public.countries', 'SELECT') || ',' ||
   has_table_privilege('etl_writer', 'public.countries', 'INSERT') || ',' ||
   has_table_privilege('etl_writer', 'public.countries', 'UPDATE') || ',' ||
   has_table_privilege('etl_writer', 'public.countries', 'DELETE') || ',' ||
+  has_table_privilege('etl_writer', 'public.countries', 'TRUNCATE') || ',' ||
+  has_schema_privilege('etl_writer', 'public', 'CREATE') || ',' ||
+  has_table_privilege('etl_writer', 'public.matches_2025', 'SELECT') || ',' ||
   has_table_privilege('etl_writer', 'public.matches_2025', 'INSERT') || ',' ||
   has_sequence_privilege('etl_writer', 'public.countries_id_seq', 'USAGE') || ',' ||
   has_table_privilege('analytics_readonly', 'public.countries', 'SELECT') || ',' ||
@@ -336,11 +340,11 @@ PRIV_SQL="SELECT
   has_schema_privilege('etl_writer', 'sqitch', 'USAGE') || ',' ||
   has_schema_privilege('analytics_readonly', 'sqitch', 'USAGE')"
 OUT=$(run_sql "$WRITE_PORT" "$POSTGRES_USER" "$POSTGRES_PASSWORD" "$PRIV_SQL")
-EXPECTED="true,true,false,true,true,true,false,true,false,false"
+EXPECTED="true,true,true,false,false,false,true,true,true,true,false,true,false,false"
 if [ "$OUT" = "$EXPECTED" ]; then
-  pass "etl_writer: INSERT/UPDATE yes, DELETE no (also on a partition, and USAGE on the sequence); analytics_readonly: SELECT only (also on the materialized view); neither sees the Sqitch registry"
+  pass "etl_writer: SELECT/INSERT/UPDATE yes, DELETE/TRUNCATE/CREATE no (also on a partition, and USAGE on the sequence); analytics_readonly: SELECT only (also on the materialized view); neither sees the Sqitch registry"
 else
-  fail "unexpected privileges: got '${OUT}', expected '${EXPECTED}' (etl INSERT,UPDATE,DELETE,partition INSERT,sequence USAGE, analytics SELECT,INSERT,matview SELECT, registry etl,analytics)"
+  fail "unexpected privileges: got '${OUT}', expected '${EXPECTED}' (etl SELECT,INSERT,UPDATE,DELETE,TRUNCATE,schema CREATE,partition SELECT,partition INSERT,sequence USAGE, analytics SELECT,INSERT,matview SELECT, registry etl,analytics)"
 fi
 
 # the natural keys of the change natural_keys: duplicates are rejected and an
