@@ -1,0 +1,9 @@
+# The OpenFootball repositories the initial load reads, each at the commit that was
+# measured and tested (see DATA_SOURCES.md). bulk_load.py refuses a directory that
+# is at another commit, and `bulk_load.py --fetch` checks these commits out.
+# repository  commit
+england       c889666310d4b0197d5e74a3a2d0946b78473fbc
+deutschland   c34532ab6950aa0089ef1c736ffdb8c818c3356f
+espana        80035a93dd4920985af52aa097a54a6fb888563b
+italy         48954d163c312aa705efacb64f771267031fe6eb
+europe        63df627f3c87ce71708f016522ea236cf74332c3

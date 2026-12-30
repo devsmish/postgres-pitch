@@ -39,3 +39,6 @@ docker-compose/data/
 .DS_Store
 .idea/
 .vscode/
+
+# --- Cloned data sources of the initial load (db/seed/bulk_load.py --fetch) ---
+db/seed/.openfootball/

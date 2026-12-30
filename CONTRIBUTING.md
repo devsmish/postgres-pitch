@@ -155,9 +155,8 @@ ruff format scripts/
 
 `requirements.txt` pins cross-platform tooling (pre-commit, sqlfluff,
 ruff). `requirements-ansible.txt` pins `ansible-lint`/`ansible-core`
-separately (see the note above on why). Runtime dependencies for the ETL
-scripts live in `requirements.txt`, introduced in Iteration 2 once
-`scripts/etl/` has actual code.
+separately (see the note above on why). Runtime dependencies of the data
+scripts (`db/seed/`, `scripts/`) live in `requirements.txt` too.
 
 ## Workflow
 
