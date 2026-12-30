@@ -59,7 +59,7 @@ class Discovery(unittest.TestCase):
         self.root = Path(self._tmp.name)
         make_tree(self.root, NAMES)
         self.files = S.discover(self.root)
-        self.by_path = {str(f.path.relative_to(self.root)): f for f in self.files}
+        self.by_path = {f.path.relative_to(self.root).as_posix(): f for f in self.files}
 
     def test_nothing_that_is_not_a_match_file_is_found(self):
         found = set(self.by_path)
