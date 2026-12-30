@@ -241,6 +241,14 @@ the `README.md`, `LICENSE.pdf` and `competitions.json` were read from the
 default branch on the same day. The loaders must not read "latest": they pin a
 commit or a dated release of the data they load (decided in #27).
 
+## How OpenFootball is loaded
+
+`../db/seed/bulk_load.py` (issue #27) reads the commits of `../db/seed/sources.lock`.
+The rules for keys, club names, statuses, times, scores and country codes, and
+the known limits, are in [db/seed/README.md](db/seed/README.md). Spellings of
+one club that the name matching does not join are listed in
+`../db/seed/club_aliases.csv` (83 reviewed pairs).
+
 ## Notes
 
 - Every ETL script that pulls from an external source should note the
