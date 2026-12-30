@@ -85,7 +85,9 @@ PGBOUNCER_AUTH_USER="${PGBOUNCER_AUTH_USER:-pgbouncer_auth}"
 PGBOUNCER_AUTH_PASSWORD="${PGBOUNCER_AUTH_PASSWORD:-}"
 
 # --- Demo roles for Iteration 1 role-based access verification ----------
-# analytics_readonly: SELECT only. etl_writer: INSERT/UPDATE only.
+# analytics_readonly: SELECT only. etl_writer: SELECT/INSERT/UPDATE, no
+# DELETE, TRUNCATE or DDL. SELECT is needed to upsert: ON CONFLICT with a
+# conflict target, RETURNING and UPDATE ... WHERE all read the table.
 # Deliberately lightweight — the full security posture (SCRAM, pg_hba
 # hardening, least-privilege audit, pgAudit) is tracked separately in
 # Iteration 5.
@@ -179,7 +181,7 @@ GRANT EXECUTE ON FUNCTION public.user_lookup(text) TO ${PGBOUNCER_AUTH_USER};
 ALTER DEFAULT PRIVILEGES FOR ROLE ${ADMIN_USER} IN SCHEMA public
   GRANT SELECT ON TABLES TO analytics_readonly;
 ALTER DEFAULT PRIVILEGES FOR ROLE ${ADMIN_USER} IN SCHEMA public
-  GRANT INSERT, UPDATE ON TABLES TO etl_writer;
+  GRANT SELECT, INSERT, UPDATE ON TABLES TO etl_writer;
 -- INSERT into a table with a SERIAL/BIGSERIAL column (most of ours) also
 -- needs USAGE on the backing sequence, or it fails with "permission
 -- denied for sequence" even though INSERT on the table itself is granted.
@@ -190,6 +192,6 @@ ALTER DEFAULT PRIVILEGES FOR ROLE ${ADMIN_USER} IN SCHEMA public
 -- this is ever re-run manually during troubleshooting after the schema
 -- is already applied.
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO analytics_readonly;
-GRANT INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO etl_writer;
+GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO etl_writer;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO etl_writer;
 SQL

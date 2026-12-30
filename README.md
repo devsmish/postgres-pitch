@@ -207,7 +207,7 @@ If you have `psql` installed on the host, the same endpoints are
 published on your machine:
 
 ```bash
-psql "postgresql://etl_writer@localhost:5000/postgres_pitch"          # INSERT/UPDATE
+psql "postgresql://etl_writer@localhost:5000/postgres_pitch"          # SELECT/INSERT/UPDATE
 psql "postgresql://analytics_readonly@localhost:5001/postgres_pitch"  # SELECT only
 ```
 

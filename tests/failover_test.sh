@@ -245,8 +245,8 @@ fi
 ADDR_BEFORE=$(container_ip "$LEADER_BEFORE")
 
 # The test table is created by the admin role, so the default privileges set
-# up in post_bootstrap.sh (SELECT for analytics_readonly, INSERT/UPDATE for
-# etl_writer) apply to it automatically.
+# up in post_bootstrap.sh (SELECT for analytics_readonly, SELECT/INSERT/UPDATE
+# for etl_writer) apply to it automatically.
 if ! out=$(run_sql "$WRITE_PORT" "$POSTGRES_USER" "$POSTGRES_PASSWORD" \
      "DROP TABLE IF EXISTS failover_check; CREATE TABLE failover_check (id serial PRIMARY KEY, note text)"); then
   echo "ERROR: could not create the test table through the write endpoint:" >&2
