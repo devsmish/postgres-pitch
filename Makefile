@@ -1,4 +1,4 @@
-.PHONY: help up down reset logs status leader psql schema migrate migrate-status migrate-verify migrate-test partitions-test seed-test lint lint-ansible failover-test access-test
+.PHONY: help up down reset logs status leader psql schema migrate migrate-status migrate-verify migrate-test partitions-test seed seed-test lint lint-ansible failover-test access-test
 
 help:
 	@echo "Available targets:"
@@ -18,6 +18,7 @@ help:
 	@echo "  access-test    - verify HAProxy routing and role-based access (incl. switchover)"
 	@echo "  migrate-test   - verify the migrations: baseline equals 001, no-op rerun, privileges, switchover"
 	@echo "  partitions-test - verify the yearly partitions: layout, routing at year edges, pruning, privileges"
+	@echo "  seed           - initial load of OpenFootball as etl_writer (inside the venv; SEED_ARGS=\"--only en.1\")"
 	@echo "  seed-test      - unit tests of the loader code in db/seed (no database; run it inside the venv)"
 
 up:
@@ -101,3 +102,6 @@ partitions-test:
 # the command is `python` on every platform.
 seed-test:
 	python -m unittest discover -s tests/seed -v
+
+seed:
+	python db/seed/bulk_load.py --fetch $(SEED_ARGS)
