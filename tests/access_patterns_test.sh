@@ -169,8 +169,8 @@ if [ -z "$LEADER_BEFORE" ] || [ -z "$SYNC_BEFORE" ]; then
 fi
 
 # The test table is created by the admin role, so the default privileges
-# set up in post_bootstrap.sh (SELECT for analytics_readonly, INSERT/UPDATE
-# + sequence usage for etl_writer) apply to it automatically.
+# set up in post_bootstrap.sh (SELECT for analytics_readonly, SELECT/INSERT/UPDATE
+# and sequence usage for etl_writer) apply to it automatically.
 out=$(run_sql $WRITE_PORT "$POSTGRES_USER" "$POSTGRES_PASSWORD" \
   "DROP TABLE IF EXISTS access_check; CREATE TABLE access_check (id serial PRIMARY KEY, note text)") \
   || { echo "ERROR: could not create test table through the write endpoint:"; echo "$out"; exit 1; }
